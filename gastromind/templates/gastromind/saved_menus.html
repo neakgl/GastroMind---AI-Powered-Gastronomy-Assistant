@@ -1,0 +1,77 @@
+{% extends "gastromind/layout.html" %}
+
+{% block body %}
+<div class="container mt-5">
+    <h2 class="mb-4 text-center">📋 Kaydettiğim Menüler</h2>
+
+    {% if menus %}
+        <div class="row">
+            {% for menu in menus %}
+            <div class="col-md-6 mb-4" id="menu-card-{{ menu.id }}">
+                <div class="card shadow h-100">
+                    <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+                        <span>📅 {{ menu.created_at|date:"d M Y - H:i" }}</span>
+
+                        <button class="btn btn-danger btn-sm" onclick="deleteMenu({{ menu.id }})">
+                            🗑️ Sil
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        <h5 class="card-title text-primary">"{{ menu.prompt }}"</h5>
+                        <hr>
+                        <div class="list-group list-group-flush">
+                            {% for kategori, yemek in menu.menu_content.items %}
+                                {% if yemek %}
+                                <div class="list-group-item px-0">
+                                    <strong>{{ kategori }}:</strong> {{ yemek.ad }}
+                                    <span class="badge bg-secondary rounded-pill float-end">{{ yemek.mutfak }}</span>
+                                </div>
+                                {% endif %}
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="alert alert-info text-center">
+            Henüz hiç menü kaydetmemişsin. <a href="{% url 'index' %}">Hemen bir tane oluştur!</a>
+        </div>
+    {% endif %}
+</div>
+
+<script>
+    async function deleteMenu(menuId) {
+        // Kullanıcıdan onay al
+        if (!confirm("Bu menüyü kalıcı olarak silmek istediğine emin misin?")) {
+            return;
+        }
+
+        try {
+            const response = await fetch(`/api/delete/${menuId}`, {
+                method: 'DELETE'
+            });
+
+            if (response.ok) {
+                const card = document.getElementById(`menu-card-${menuId}`);
+                card.style.transition = "all 0.5s ease";
+                card.style.transform = "scale(0.8)";
+                card.style.opacity = "0";
+
+                setTimeout(() => {
+                    card.remove();
+                    if (document.querySelectorAll('.col-md-6').length === 0) {
+                        location.reload();
+                    }
+                }, 500);
+            } else {
+                alert("Silme işlemi başarısız oldu.");
+            }
+        } catch (error) {
+            console.error("Hata:", error);
+            alert("Bağlantı hatası.");
+        }
+    }
+</script>
+{% endblock %}

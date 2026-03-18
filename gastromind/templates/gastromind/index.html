@@ -1,0 +1,152 @@
+{% extends "gastromind/layout.html" %}
+
+{% block body %}
+<div class="container mt-4">
+    <div class="row justify-content-center">
+        <div class="col-md-8 text-center">
+            <h1 class="display-4 mb-3">Ne yemek istersin? Yaz ve sana özel menü oluşturalım</h1>
+
+            <div class="input-group mb-3">
+                <input type="text" id="userPrompt" class="form-control form-control-lg" placeholder="İsteğini buraya yaz...">
+                <button class="btn btn-primary btn-lg" type="button" onclick="createMenu()">Menüyü Oluştur</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="text-center" id="loader" style="display:none;">
+        <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">Düşünülüyor...</span>
+        </div>
+        <p>Şef düşünüyor...</p>
+    </div>
+
+    <div class="row mt-4" id="menuResults">
+        </div>
+
+    <div class="text-center mt-3 mb-5" id="saveArea" style="display:none;">
+        <button class="btn btn-success btn-lg" onclick="saveMenu()">Bu Menüyü Kaydet</button>
+    </div>
+</div>
+
+<script>
+    let currentMenu = null;
+
+    async function createMenu() {
+        const prompt = document.getElementById('userPrompt').value;
+        const loader = document.getElementById('loader');
+        const results = document.getElementById('menuResults');
+        const saveArea = document.getElementById('saveArea');
+
+        if(!prompt) return alert("Lütfen bir şeyler yazın!");
+
+        results.innerHTML = '';
+        saveArea.style.display = 'none';
+        loader.style.display = 'block';
+
+        try {
+            const response = await fetch('/api/generate', {
+                method: 'POST',
+                body: JSON.stringify({ prompt: prompt }),
+                headers: { 'Content-Type': 'application/json' }
+            });
+            const data = await response.json();
+
+            loader.style.display = 'none';
+
+            if (data.status === 'success') {
+                currentMenu = data.menu;
+                renderMenu(data.menu);
+                saveArea.style.display = 'block';
+            }
+
+        } catch (error) {
+            console.error('Hata:', error);
+            loader.style.display = 'none';
+            alert("Bir hata oluştu.");
+        }
+    }
+
+    function renderMenu(menu) {
+        const container = document.getElementById('menuResults');
+        const order = ['ANA', 'SALATA', 'APERATIF', 'TATLI', 'ICECEK'];
+
+        order.forEach(cat => {
+            const item = menu[cat];
+            if (item) {
+                const html = `
+                    <div class="col-md-4 mb-4">
+                        <div class="card h-100 shadow-sm menu-card">
+                            <div class="card-header bg-warning text-dark fw-bold">${cat}</div>
+                            <div class="card-body">
+                                <h5 class="card-title">${item.ad}</h5>
+                                <h6 class="card-subtitle mb-2 text-muted">${item.mutfak} Mutfağı</h6>
+                                <p class="card-text">${item.aciklama}</p>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                container.innerHTML += html;
+            }
+        });
+    }
+
+    async function saveMenu() {
+        if (!currentMenu) return;
+
+        const btn = document.querySelector('#saveArea button');
+        const originalText = btn.innerText;
+        btn.disabled = true;
+        btn.innerText = "Kaydediliyor...";
+
+        try {
+            const response = await fetch('/api/save', {
+                method: 'POST',
+                body: JSON.stringify({
+                    prompt: document.getElementById('userPrompt').value,
+                    menu: currentMenu
+                }),
+                headers: { 'Content-Type': 'application/json' }
+            });
+
+            // GİRİŞ KONTROLÜ (401 Gelirse)
+            if (response.status === 401) {
+                alert("Lütfen önce giriş yapın!"); // Uyarıyı göster
+                window.location.href = "{% url 'login' %}"; // Login sayfasına git
+                return;
+            }
+
+            // EĞER SUNUCU HATA VERİRSE (500, 403 vb.)
+            if (!response.ok) {
+                // Hatayı metin olarak alıp okuyalım
+                const errorText = await response.text();
+                console.error("Sunucu Hatası:", errorText); // Konsola bas
+                alert("Sunucu hatası oluştu! Konsola bakınız (F12).");
+                btn.disabled = false;
+                btn.innerText = originalText;
+                return;
+            }
+
+            const data = await response.json();
+
+            if (data.status === 'saved') {
+                btn.className = "btn btn-secondary";
+                btn.innerText = "✅ Kaydedildi";
+                setTimeout(() => {
+                    window.location.href = "{% url 'saved_menus' %}";
+                }, 1000);
+            } else {
+                alert("Kaydedilemedi: " + (data.error || "Bilinmeyen hata"));
+                btn.disabled = false;
+                btn.innerText = originalText;
+            }
+
+        } catch (error) {
+            console.error('JS Hatası:', error);
+            // Eğer JSON parse hatasıysa bu mesaj çıkar
+            alert("İşlem başarısız oldu. Büyük ihtimalle sunucu hata sayfası gönderdi.");
+            btn.disabled = false;
+            btn.innerText = originalText;
+        }
+    }
+</script>
+{% endblock %}
